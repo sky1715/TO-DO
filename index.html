@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Kanban Board — Refactor</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    body { font-family: Arial, sans-serif; background: #f4f4f4; padding: 20px; }
+    .top { display:flex; gap:1rem; align-items:center; }
+    form { display:flex; gap:.5rem; align-items:center; }
+    .board { display: flex; gap: 1rem; margin-top: 20px; }
+    .column { flex: 1; background: #fff; padding: 10px; border-radius: 6px; min-width:200px; }
+    .column h2 { margin-top: 0; display:flex; justify-content:space-between; align-items:center; }
+    .task { background: #e3e3ff; margin: 6px 0; padding: 8px; border-radius: 6px; cursor: grab; display:flex; justify-content:space-between; align-items:center; }
+    .task.dragging { opacity: 0.5; }
+    .dropzone { min-height: 50px; padding: 6px; border-radius:4px; }
+    .controls { display:flex; gap:.5rem; align-items:center; }
+    button { cursor:pointer; }
+    .priority-badge { font-size:12px; padding:2px 6px; border-radius:999px; margin-left:8px; }
+    .p-high { background:#ffdddd; }
+    .p-medium { background:#fff3cd; }
+    .p-low { background:#d6f5d6; }
+    .small-btn { background:transparent; border:none; font-weight:bold; cursor:pointer; }
+  </style>
+</head>
+<body>
+  <h1>Kanban Board (Refactored)</h1>
+
+  <div class="top">
+    <form id="taskForm">
+      <input id="taskTitle" placeholder="Task title..." required />
+      <select id="taskPriority" aria-label="Priority">
+        <option value="High">High</option>
+        <option value="Medium" selected>Medium</option>
+        <option value="Low">Low</option>
+      </select>
+      <button type="submit">Add</button>
+    </form>
+    <div class="controls">
+      <button id="clearAll">Clear all (localStorage)</button>
+    </div>
+  </div>
+
+  <div class="board">
+    <div class="column" data-status="todo">
+      <h2>To Do <span id="count-todo"></span></h2>
+      <div class="dropzone" id="todo" data-status="todo"></div>
+    </div>
+    <div class="column" data-status="inprogress">
+      <h2>In Progress <span id="count-inprogress"></span></h2>
+      <div class="dropzone" id="inprogress" data-status="inprogress"></div>
+    </div>
+    <div class="column" data-status="done">
+      <h2>Done <span id="count-done"></span></h2>
+      <div class="dropzone" id="done" data-status="done"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as Storage from './storage.js'
+    import * as Render from './render.js'
+    import * as DragDrop from './dragdrop.js'
+
+    const form = document.getElementById('taskForm')
+    const titleInput = document.getElementById('taskTitle')
+    const priorityInput = document.getElementById('taskPriority')
+    const clearBtn = document.getElementById('clearAll')
+
+    // initial render
+    Render.initRender(Storage)
+
+    // wire storage change -> render updates via event emitter inside storage
+    Storage.emitter.addEventListener('change', (e) => {
+      const { type, task, fromStatus, toStatus } = e.detail || {}
+      // render only affected columns for minimal DOM updates
+      if (type === 'create') {
+        Render.renderColumn(task.status)
+      } else if (type === 'delete') {
+        Render.renderColumn(fromStatus)
+      } else if (type === 'update' && (fromStatus || toStatus)) {
+        if (fromStatus) Render.renderColumn(fromStatus)
+        if (toStatus) Render.renderColumn(toStatus)
+      } else {
+        // fallback: re-render all
+        Render.renderAll()
+      }
+      Render.updateCounts()
+      DragDrop.refreshDraggables() // ensure draggable attributes and listeners are current
+    })
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault()
+      const title = titleInput.value.trim()
+      const priority = priorityInput.value
+      if (!title) return
+      const newTask = Storage.createTask({ title, priority })
+      titleInput.value = ''
+      priorityInput.value = 'Medium'
+      // renderer will be triggered by storage emitter
+    })
+
+    clearBtn.addEventListener('click', () => {
+      if (!confirm('Clear all tasks from localStorage?')) return
+      Storage.clearAll()
+      Render.renderAll()
+      Render.updateCounts()
+    })
+
+    // init drag & drop (adds drop handlers). It uses Storage APIs.
+    DragDrop.init(Storage, Render)
+    Render.updateCounts()
+  </script>
+</body>
+</html>
